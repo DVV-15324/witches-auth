@@ -51,12 +51,12 @@ func (a *AuthUseCase) Login(ctx context.Context, au *domainAuth.Auth, jwk *pkg_d
 	// revoke
 	_, _ = a.RefreshTokenUseCase.RevokeByUserAndJKT(ctx, auth.UserId, jkt, "re-login")
 
-	accessToken, err_access_token := a.Core.JWT.IssueAccessToken(ctx, sub, tid, jkt)
+	accessToken, err_access_token := a.Core.JWT.IssueAccessToken(ctx, sub, tid, jkt, tid)
 	if err_access_token != nil {
 		resp := w_resp.NewAppError(500, err_access_token, time.Now())
 		return nil, resp
 	}
-	refreshTokenStr, err_refresh_token := a.Core.JWT.IssueRefreshToken(ctx, sub, tid, jkt)
+	refreshTokenStr, err_refresh_token := a.Core.JWT.IssueRefreshToken(ctx, sub, tid, jkt, tid)
 	if err_refresh_token != nil {
 		resp := w_resp.NewAppError(500, err_refresh_token, time.Now())
 		return nil, resp
