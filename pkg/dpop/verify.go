@@ -1,6 +1,7 @@
 package dpop
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -11,38 +12,36 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// VerifyProof kiểm tra toàn bộ DPoP proof
-func VerifyProof(opts VerifyOptions) (*VerifyProofResult, error) {
+func VerifyProof(ctx context.Context, opts VerifyOptions) (*VerifyProofResult, error) {
+	if opts.ClockSkew == 0 {
+		opts.ClockSkew = 5 * time.Second
+	}
+	if opts.MaxAge == 0 {
+		opts.MaxAge = ProofMaxAge
+	}
 	if err := validateVerifyOptions(opts); err != nil {
 		return nil, err
 	}
-
-	// 1. Parse JWT + verify chữ ký, lấy claims và JWK
-	token, claims, jwk, err := parseAndVerifyProof(opts.Proof, opts.ClockSkew)
+	claims, jwk, err := parseAndVerifyProof(opts.Proof, opts.ClockSkew)
 	if err != nil {
 		return nil, err
 	}
-	_ = token // không dùng thêm
-
-	// 2. Validate claims cơ bản
-	if err := validateClaims(claims, opts.Method, opts.URI, opts.ClockSkew); err != nil {
+	if err := validateClaims(claims, opts.Method, opts.URI, opts.ClockSkew, opts.MaxAge); err != nil {
 		return nil, err
 	}
-
-	// 3. Validate ATH
 	if err := validateATH(claims, opts.AccessToken); err != nil {
 		return nil, err
 	}
-
-	// 4. Validate JKT
 	if err := validateJKT(jwk, opts.ExpectedJKT); err != nil {
 		return nil, err
 	}
-
-	return &VerifyProofResult{
-		Claims: claims,
-		JKT:    opts.ExpectedJKT,
-	}, nil
+	if err := validateNonce(claims, opts.NonceValidator); err != nil {
+		return nil, err
+	}
+	if err := validateJTIReplay(ctx, claims, opts.ReplayCache, opts.ClockSkew, opts.MaxAge); err != nil {
+		return nil, err
+	}
+	return &VerifyProofResult{Claims: claims, JKT: opts.ExpectedJKT}, nil
 }
 
 func validateVerifyOptions(opts VerifyOptions) error {
@@ -55,64 +54,73 @@ func validateVerifyOptions(opts VerifyOptions) error {
 	if opts.ExpectedJKT == "" {
 		return fmt.Errorf("expected JKT is required")
 	}
-	if opts.ClockSkew == 0 {
-		opts.ClockSkew = 5 * time.Second
+	return nil
+}
+
+func validateNonce(claims *DPoPClaims, validator func(string) error) error {
+	if validator == nil {
+		return nil
+	}
+	if claims.Nonce == "" {
+		return ErrNonceRequired
+	}
+	return validator(claims.Nonce)
+}
+
+func validateJTIReplay(ctx context.Context, claims *DPoPClaims, cache ReplayCache, skew, maxAge time.Duration) error {
+	if cache == nil {
+		return nil
+	}
+	if claims.ID == "" {
+		return ErrInvalidProof
+	}
+	ttl := maxAge + 2*skew + time.Minute
+	seen, err := cache.Seen(ctx, claims.ID, ttl)
+	if err != nil {
+		return fmt.Errorf("replay cache: %w", err)
+	}
+	if seen {
+		return ErrReplayDetected
 	}
 	return nil
 }
 
-func parseAndVerifyProof(tokenStr string, clockSkew time.Duration) (*jwt.Token, *DPoPClaims, *JWK, error) {
+func parseAndVerifyProof(tokenStr string, clockSkew time.Duration) (*DPoPClaims, *JWK, error) {
 	var claims DPoPClaims
-
-	token, err := jwt.ParseWithClaims(
-		tokenStr,
-		&claims,
-		func(t *jwt.Token) (interface{}, error) {
-			// alg
-			if t.Method != jwt.SigningMethodES256 {
-				return nil, ErrInvalidProofAlg
-			}
-			// typ
-			typ, ok := t.Header["typ"].(string)
-			if !ok || !strings.EqualFold(typ, "dpop+jwt") {
-				return nil, ErrInvalidProofType
-			}
-			// jwk
-			rawJWK, ok := t.Header["jwk"]
-			if !ok {
-				return nil, ErrMissingJWK
-			}
-			jwk, err := jwkFromRaw(rawJWK)
-			if err != nil {
-				return nil, err
-			}
-			pubKey, err := JWKToPublicKey(jwk)
-			if err != nil {
-				return nil, fmt.Errorf("invalid public key: %w", err)
-			}
-			return pubKey, nil
-		},
-		jwt.WithLeeway(clockSkew),
-	)
-
+	token, err := jwt.ParseWithClaims(tokenStr, &claims, func(t *jwt.Token) (interface{}, error) {
+		if t.Method != jwt.SigningMethodES256 {
+			return nil, ErrInvalidProofAlg
+		}
+		typ, ok := t.Header["typ"].(string)
+		if !ok || !strings.EqualFold(typ, "dpop+jwt") {
+			return nil, ErrInvalidProofType
+		}
+		rawJWK, ok := t.Header["jwk"]
+		if !ok {
+			return nil, ErrMissingJWK
+		}
+		jwk, err := jwkFromRaw(rawJWK)
+		if err != nil {
+			return nil, err
+		}
+		pub, err := JWKToPublicKey(jwk)
+		if err != nil {
+			return nil, fmt.Errorf("invalid public key: %w", err)
+		}
+		return pub, nil
+	}, jwt.WithLeeway(clockSkew))
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("%w: %v", ErrInvalidProof, err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidProof, err)
 	}
-	if !token.Valid {
-		return nil, nil, nil, ErrInvalidProof
-	}
-
-	// Lấy lại jwk từ header để trả về
 	rawJWK, ok := token.Header["jwk"]
 	if !ok {
-		return nil, nil, nil, ErrMissingJWK
+		return nil, nil, ErrMissingJWK
 	}
 	jwk, err := jwkFromRaw(rawJWK)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-
-	return token, &claims, jwk, nil
+	return &claims, jwk, nil
 }
 
 func jwkFromRaw(raw interface{}) (*JWK, error) {
@@ -127,7 +135,7 @@ func jwkFromRaw(raw interface{}) (*JWK, error) {
 	return &jwk, nil
 }
 
-func validateClaims(claims *DPoPClaims, method, uri string, clockSkew time.Duration) error {
+func validateClaims(claims *DPoPClaims, method, uri string, clockSkew, maxAge time.Duration) error {
 	if !strings.EqualFold(claims.HTM, method) {
 		return ErrInvalidHTM
 	}
@@ -141,7 +149,7 @@ func validateClaims(claims *DPoPClaims, method, uri string, clockSkew time.Durat
 	if claims.IssuedAt.Time.After(now.Add(clockSkew)) {
 		return ErrProofNotYetValid
 	}
-	if claims.IssuedAt.Time.Before(now.Add(-clockSkew - 5*time.Minute)) {
+	if claims.IssuedAt.Time.Before(now.Add(-clockSkew - maxAge)) {
 		return ErrProofExpired
 	}
 	if claims.ID == "" {
@@ -149,7 +157,6 @@ func validateClaims(claims *DPoPClaims, method, uri string, clockSkew time.Durat
 	}
 	return nil
 }
-
 func validateATH(claims *DPoPClaims, accessToken string) error {
 	if accessToken == "" {
 		// Nếu không có access token thì không yêu cầu ATH

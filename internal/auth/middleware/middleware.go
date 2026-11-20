@@ -109,7 +109,7 @@ func AuthMiddleware(deps AuthDependencies) gin.HandlerFunc {
 				return
 			}
 
-			proof, errVerify := pkg_dpop.DPoPVerify(c, dpopProof, refreshToken.JKT, 5*time.Second, accessToken)
+			proof, errVerify := pkg_dpop.DPoPMiddleware(c, dpopProof, refreshToken.JKT, 5*time.Second, accessToken)
 			if errVerify != nil {
 				resp := w_resp.NewAppError(401, errVerify, time.Now())
 				w_resp.WriteErrorWithLog(c, deps.Logger, deps.Config, resp)

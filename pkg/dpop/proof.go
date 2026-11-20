@@ -5,10 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"time"
-
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"time"
 )
 
 func CreateProof(privateKey *ecdsa.PrivateKey, opts ProofOptions) (string, error) {
@@ -20,14 +19,18 @@ func CreateProof(privateKey *ecdsa.PrivateKey, opts ProofOptions) (string, error
 	}
 
 	now := time.Now()
+	if opts.IssuedAt != nil {
+		now = *opts.IssuedAt
+	}
 	jti := opts.JTI
 	if jti == "" {
 		jti = uuid.New().String()
 	}
 
 	claims := DPoPClaims{
-		HTU: opts.URI,
-		HTM: opts.Method,
+		HTU:   opts.URI,
+		HTM:   opts.Method,
+		Nonce: opts.Nonce,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
@@ -41,7 +44,7 @@ func CreateProof(privateKey *ecdsa.PrivateKey, opts ProofOptions) (string, error
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
-	token.Header["typ"] = "dpop+jwt" // theo spec
+	token.Header["typ"] = "dpop+jwt"
 
 	jwk, err := PublicKeyToJWK(&privateKey.PublicKey)
 	if err != nil {

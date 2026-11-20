@@ -1,6 +1,11 @@
 package dpop
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
+
+const ProofMaxAge = 5 * time.Minute
 
 var (
 	ErrInvalidProof     = errors.New("invalid DPoP proof")
@@ -16,4 +21,8 @@ var (
 	ErrInvalidJWT       = errors.New("invalid JWT format")
 	ErrMissingCNF       = errors.New("cnf claim missing in access token")
 	ErrMissingJKTInCNF  = errors.New("jkt missing in cnf claim")
+	ErrNonceRequired    = errors.New("nonce required")
+	ErrReplayDetected   = errors.New("replay detected (jti reused)")
+	ErrInvalidNonce     = errors.New("invalid nonce")
+	ErrNonceExpired     = errors.New("nonce expired")
 )
