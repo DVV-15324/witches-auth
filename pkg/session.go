@@ -37,21 +37,12 @@ func NewSessionService(redis *redis.Client, SessionTTL, IdleTimeout int64) *Sess
 	}
 }
 
-// mobile
-func (s *SessionService) cacheKeyByJKT(userID int64, jkt string) string {
-	return fmt.Sprintf("session:user:%d:jkt:%s", userID, jkt)
-}
-
-// website
 func (s *SessionService) cacheKeyBySessionID(userID int64, sessionID string) string {
 	return fmt.Sprintf("session:user:%d:sessionID:%s", userID, sessionID)
 }
 
 // set cache
 func (s *SessionService) cacheKeyFor(session *SessionCache) string {
-	if session.JKT != "" {
-		return s.cacheKeyByJKT(session.UserID, session.JKT)
-	}
 	return s.cacheKeyBySessionID(session.UserID, session.SessionID)
 }
 
