@@ -95,10 +95,6 @@ func (s *SessionService) CreateSession(ctx context.Context, session *SessionCach
 	return s.redis.Set(ctx, s.cacheKeyFor(session), data, ttl).Err()
 }
 
-func (s *SessionService) GetSessionByJKT(ctx context.Context, userID int64, jkt string) (*SessionCache, error) {
-	return s.getByKey(ctx, s.cacheKeyByJKT(userID, jkt))
-}
-
 func (s *SessionService) GetSessionBySessionID(ctx context.Context, userID int64, sessionID string) (*SessionCache, error) {
 	return s.getByKey(ctx, s.cacheKeyBySessionID(userID, sessionID))
 }
@@ -107,25 +103,8 @@ func (s *SessionService) DeleteSessionBySessionID(ctx context.Context, userID in
 	return s.redis.Del(ctx, s.cacheKeyBySessionID(userID, sessionID)).Err()
 }
 
-func (s *SessionService) DeleteSessionByJKT(ctx context.Context, userID int64, jkt string) error {
-	return s.redis.Del(ctx, s.cacheKeyByJKT(userID, jkt)).Err()
-}
-
 func (s *SessionService) UpdateSessionBySessionID(ctx context.Context, userID int64, sessionID, newAccessToken string) error {
 	session, err := s.GetSessionBySessionID(ctx, userID, sessionID)
-	if err != nil {
-		return err
-	}
-	if session == nil {
-		return fmt.Errorf("session not found for user %d", userID)
-	}
-	session.AccessToken = newAccessToken
-	session.LastActive = time.Now().Unix()
-	return s.CreateSession(ctx, session)
-}
-
-func (s *SessionService) UpdateSessionByJKT(ctx context.Context, userID int64, JKT, newAccessToken string) error {
-	session, err := s.GetSessionByJKT(ctx, userID, JKT)
 	if err != nil {
 		return err
 	}
@@ -149,27 +128,11 @@ func (s *SessionService) UpdateLastActiveBySessionID(ctx context.Context, userID
 	return s.CreateSession(ctx, session)
 }
 
-func (s *SessionService) UpdateLastActiveByJKT(ctx context.Context, userID int64, JKT string) error {
-	session, err := s.GetSessionByJKT(ctx, userID, JKT)
-	if err != nil {
-		return err
-	}
-	if session == nil {
-		return fmt.Errorf("session not found for user %d", userID)
-	}
-	session.LastActive = time.Now().Unix()
-	return s.CreateSession(ctx, session)
-}
-
 func (s *SessionService) ValidateSession(ctx context.Context, userID int64, jkt string, sessionID string, accessToken string) (*SessionCache, error) {
 	var session *SessionCache
 	var err error
+	session, err = s.GetSessionBySessionID(ctx, userID, sessionID)
 
-	if jkt != "" {
-		session, err = s.GetSessionByJKT(ctx, userID, jkt)
-	} else {
-		session, err = s.GetSessionBySessionID(ctx, userID, sessionID)
-	}
 	if err != nil {
 		return nil, err
 	}
