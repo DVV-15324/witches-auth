@@ -47,6 +47,7 @@ func (m *RefreshModule) RegisterPublicRoutes(gen *w_handl.SwaggerGenerator) {
 		HeaderParam("User-Agent", "User-Agent", false).
 		HeaderParam("Accept-Language", "Preferred language (e.g., vi-VN, en-US)", false).
 		HeaderParam("X-Timezone", "Timezone (e.g., Asia/Ho_Chi_Minh)", false).
+		HeaderParam("X-Client-Platform", "e.g., web, mobile", false).
 		RateLimit(limiter.Rate{Period: m.Core.Limiter.Rate.Period, Limit: m.Core.Limiter.Rate.Limit}).
 		Body(dtoRefresh.RefreshTokenRequest{}, "Refresh token").
 		Response(200, w_resp.AppResponse{}, "Token refreshed successfully").

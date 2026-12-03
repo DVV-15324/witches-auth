@@ -44,6 +44,7 @@ func (m *UserModule) RegisterProtectedRoutes(gen *w_handl.SwaggerGenerator) {
 		HeaderParam("User-Agent", "User-Agent", false).
 		HeaderParam("Accept-Language", "Preferred language (e.g., vi-VN, en-US)", false).
 		HeaderParam("X-Timezone", "Timezone (e.g., Asia/Ho_Chi_Minh)", false).
+		HeaderParam("X-Client-Platform", "e.g., web, mobile", false).
 		HeaderParam("DPoP", "DPoP proof", false).
 		RateLimit(limiter.Rate{Period: m.Core.Limiter.Rate.Period, Limit: m.Core.Limiter.Rate.Limit}).
 		HeaderParam("Authorization", "DPoP access token for authentication", false).
