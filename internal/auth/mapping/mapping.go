@@ -13,7 +13,6 @@ func FromRegisterToDomainAuth(dtoAuth *dtoAuth.Register) *domainAuth.Auth {
 		Password: dtoAuth.Password,
 	}
 }
-
 func FromLoginToDomainAuth(dtoAuth *dtoAuth.Login) (*domainAuth.Auth, *pkg_dpop.JWK) {
 	return &domainAuth.Auth{
 			Email:    dtoAuth.Email,
@@ -26,7 +25,6 @@ func FromLoginToDomainAuth(dtoAuth *dtoAuth.Login) (*domainAuth.Auth, *pkg_dpop.
 			Y:   dtoAuth.JWK.Y,
 		}
 }
-
 func FromDomainToModelAuth(domain *domainAuth.Auth) *modelAuth.Auth {
 	return &modelAuth.Auth{
 		ID:        domain.ID,
@@ -40,7 +38,6 @@ func FromDomainToModelAuth(domain *domainAuth.Auth) *modelAuth.Auth {
 		UpdatedAt: domain.UpdatedAt,
 	}
 }
-
 func FromModelToDomainAuth(model *modelAuth.Auth) *domainAuth.Auth {
 	return &domainAuth.Auth{
 		ID:        model.ID,
