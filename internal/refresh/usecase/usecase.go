@@ -6,16 +6,17 @@ import (
 	domainAuth "github.com/DVV-15324/witches-auth/internal/shared/domain"
 	domainRefresh "github.com/DVV-15324/witches-auth/internal/shared/domain"
 	domainUser "github.com/DVV-15324/witches-auth/internal/shared/domain"
+	"time"
+
 	w_resp "github.com/DVV-15324/witches/pkg/core/response"
 )
 
 type IRefreshTokenRepository interface {
 	Create(ctx context.Context, token *domainRefresh.RefreshToken) error
-	GetByToken(ctx context.Context, token string) (*domainRefresh.RefreshToken, error)
-	Revoke(ctx context.Context, token, reason string) error
-	//RevokeAllByUser(ctx context.Context, userID int64, reason string) ([]string, error)
-	RevokeByUserAndJKT(ctx context.Context, userID int64, jkt, reason string) ([]string, error)
-	GetByJKT(ctx context.Context, JKT string) (*domainRefresh.RefreshToken, error)
+	RevokeBySessionID(ctx context.Context, userID int64, sessionID, reason string) error
+	RevokeAllByUser(ctx context.Context, userID int64, reason string) ([]string, error)
+	Rotate(ctx context.Context, oldToken, newToken string, userID int64, newExpiresAt time.Time) error
+	GetBySessionID(ctx context.Context, userID int64, sessionID string) (*domainRefresh.RefreshToken, error)
 }
 
 type IAuthUsecase interface {
