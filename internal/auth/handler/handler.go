@@ -10,9 +10,9 @@ import (
 )
 
 type IUsecaseAuth interface {
-	Login(ctx context.Context, au *domainAuth.Auth, jwk *pkg_dpop.JWK, ipAddress string, userAgent string, timeZone string, locale string) (*pkg.TokenResponse, *w_resp.AppError)
+	LogoutBySessionID(ctx context.Context, userID int64, sessionID string) *w_resp.AppError
 	Register(ctx context.Context, auth *domainAuth.Auth, name string) *w_resp.AppError
-	Logout(ctx context.Context, accessToken, refreshTokenStr string) *w_resp.AppError
+	Login(ctx context.Context, au *domainAuth.Auth, jwk *pkg_dpop.JWK, ipAddress string, userAgent string, timeZone string, locale string) (*pkg.TokenResponse, *w_resp.AppError)
 }
 type AuthHandle struct {
 	Core        *core.CoreServices
