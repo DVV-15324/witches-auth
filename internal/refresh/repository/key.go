@@ -1,8 +1,7 @@
 package repository
 
-func (r *RefreshTokenRepository) cacheKeyToken(token string) string {
-	return "refresh:token:" + token
-}
-func (r *RefreshTokenRepository) cacheKeyJKT(jkt string) string {
-	return "refresh:jkt:" + jkt
+import "fmt"
+
+func (r *RefreshTokenRepository) cacheKeySid(userID int64, sid string) string {
+	return fmt.Sprintf("refresh:user:%d:sid:%s", userID, sid)
 }
