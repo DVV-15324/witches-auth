@@ -14,11 +14,13 @@ var root = &cobra.Command{
 	Use:   "root",
 	Short: "En: Start the software | Vi: Bắt đầu khởi động phần mềm",
 	Run: func(cmd *cobra.Command, args []string) {
+		appCtx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		r := gin.Default()
 		config := config.Load()
 		r = w_utils.InstanceMetric(fmt.Sprintf("%d", config.MetrictPort), config.Host, r)
-		routes.Start(r, config)
-		w_utils.ShutdownServer(context.Background(), r, config.Host, fmt.Sprintf("%d", config.Port))
+		routes.Start(appCtx, r, config)
+		w_utils.ShutdownServer(appCtx, r, config.Host, fmt.Sprintf("%d", config.Port))
 	},
 }
 
