@@ -5,11 +5,11 @@ import (
 )
 
 var (
-	ErrorPasswordNotValid = errors.New("password toi thieu 2 ki tu va nho hon 20 ki tu")
-	ErrorEmailNotValid    = errors.New("email khong hop le")
-	ErrorNameNotValid     = errors.New("name toi thieu 2 ki tu va nho hon 20 ki tu")
+	ErrorPasswordNotValid = errors.New("password must be at least 2 characters and less than 20 characters")
+	ErrorEmailNotValid    = errors.New("invalid email")
+	ErrorNameNotValid     = errors.New("name must be at least 2 characters and less than 20 characters")
 
-	ErrorEmailIsNotEmpty    = errors.New("email khong duoc trong")
-	ErrorPasswordIsNotEmpty = errors.New("password khong duoc trong")
-	ErrorNameIsNotEmpty     = errors.New("name khong duoc trong")
+	ErrorEmailIsNotEmpty    = errors.New("email must not be empty")
+	ErrorPasswordIsNotEmpty = errors.New("password must not be empty")
+	ErrorNameIsNotEmpty     = errors.New("name must not be empty")
 )
