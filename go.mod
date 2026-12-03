@@ -3,8 +3,7 @@ module github.com/DVV-15324/witches-auth
 go 1.25.12
 
 require (
-	github.com/DVV-15324/witches v1.1.2-0.20261015231838-9254d0cc6023
-	//github.com/DVV-15324/witches-dpop v0.0.0-20260825075034-77fd7c00e07c
+	github.com/DVV-15324/witches v1.1.2-0.20261117022209-2567b36a7ee5
 	github.com/btcsuite/btcutil v1.0.2
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
