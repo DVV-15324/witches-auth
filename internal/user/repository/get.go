@@ -6,7 +6,6 @@ import (
 	domainUser "github.com/DVV-15324/witches-auth/internal/shared/domain"
 	mapping "github.com/DVV-15324/witches-auth/internal/user/mapping"
 	modelUser "github.com/DVV-15324/witches-auth/internal/user/model"
-
 	w_utils "github.com/DVV-15324/witches/pkg/core/utils"
 
 	"gorm.io/gorm"
