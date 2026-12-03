@@ -4,44 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/DVV-15324/witches-auth/internal/refresh/repository" // ← để dùng sentinel error
 	"github.com/DVV-15324/witches-auth/internal/shared/utils"
+
 	pkg "github.com/DVV-15324/witches-auth/pkg"
 	w_resp "github.com/DVV-15324/witches/pkg/core/response"
 	"github.com/google/uuid"
 )
 
-func (uc *RefreshUseCase) Refresh(ctx context.Context, refreshTokenStr, jkt string) (*pkg.Token, *w_resp.AppError) {
-	// 1. Lấy stored token
-	storedToken, err := uc.RefreshTokenRepo.GetByToken(ctx, refreshTokenStr)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		slog.Error("GetByToken failed", "err", err)
-		return nil, w_resp.NewAppError(500, errors.New("internal server error"), time.Now())
-	}
-	if storedToken == nil {
-		return nil, w_resp.NewAppError(401, errors.New("refresh token không hợp lệ"), time.Now())
-	}
+func (uc *RefreshUseCase) RefreshBySessionID(
+	ctx context.Context,
+	userID int64,
+	sessionID string,
+) (*pkg.TokenResponse, *w_resp.AppError) {
 
-	// 2. Revoked
-	if storedToken.Revoked {
-		return nil, w_resp.NewAppError(401, errors.New("refresh token đã bị thu hồi"), time.Now())
-	}
-
-	// 3. Hết hạn
-	if time.Now().After(storedToken.ExpiresAt) {
-		return nil, w_resp.NewAppError(401, errors.New("refresh token đã hết hạn"), time.Now())
-	}
-
-	// 4. Device binding
-	if storedToken.JKT != jkt {
-		uc.RefreshTokenRepo.Revoke(ctx, refreshTokenStr, "Jkt mismatch")
-		return nil, w_resp.NewAppError(401, errors.New("Jkt không khớp"), time.Now())
-	}
-
-	// 5. Auth
-	auth, errResp := uc.AuthUsecase.GetAuthByUserId(ctx, storedToken.UserID)
+	auth, errResp := uc.AuthUsecase.GetAuthByUserId(ctx, userID)
 	if errResp != nil {
 		return nil, errResp
 	}
@@ -52,34 +33,65 @@ func (uc *RefreshUseCase) Refresh(ctx context.Context, refreshTokenStr, jkt stri
 		return nil, w_resp.NewAppError(403, errors.New("user is banned"), time.Now())
 	}
 
-	// 6. Issue AT
-	s := utils.NewUID(auth.UserId, 1)
-	sub := s.ToBase58()
+	sub := utils.NewUID(auth.UserId, utils.ObjectAuth).ToBase58()
 	tid := uuid.New().String()
+	sid := sessionID
 
-	accessToken, err := uc.Core.JWT.IssueAccessToken(ctx, sub, tid, jkt, "")
+	storedToken, err := uc.RefreshTokenRepo.GetBySessionID(ctx, userID, sessionID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("GetBySessionID failed", "err", err)
+		return nil, w_resp.NewAppError(500, errors.New("internal server error"), time.Now())
+	}
+	fmt.Println(storedToken)
+	if storedToken == nil {
+		return nil, w_resp.NewAppError(401, errors.New("refresh token không hợp lệ"), time.Now())
+	}
+
+	if storedToken.Revoked {
+		if _, err := uc.RefreshTokenRepo.RevokeAllByUser(ctx, storedToken.UserID, "replay_detected"); err != nil {
+			slog.Error("RevokeAllByUser failed", "err", err, "userID", storedToken.UserID)
+		}
+		return nil, w_resp.NewAppError(401, errors.New("refresh token đã bị thu hồi"), time.Now())
+	}
+	if time.Now().After(storedToken.ExpiresAt) {
+		return nil, w_resp.NewAppError(401, errors.New("refresh token đã hết hạn"), time.Now())
+	}
+
+	accessToken, err := uc.Core.JWT.IssueAccessToken(ctx, sub, tid, storedToken.JKT, sid)
 	if err != nil {
 		slog.Error("IssueAccessToken failed", "err", err, "userID", auth.UserId)
 		return nil, w_resp.NewAppError(500, errors.New("internal server error"), time.Now())
 	}
 
-	// 7. Session
-	if jkt != "" {
-		// Mobile: key cố định theo jkt
-		// if err := uc.Core.Session.UpdateSessionB(ctx, auth.UserId, "", accessToken.Token); err != nil {
-		// 	slog.Warn("UpdateSession (mobile) failed", "err", err, "userID", auth.UserId)
-		// }
-	} else {
-		// Web: tạo session mới theo sha256(newAT); old tự hết hạn qua TTL
-		if err := uc.Core.Session.CreateSession(ctx, &pkg.SessionCache{
-			UserID:      auth.UserId,
-			JKT:         "",
-			AccessToken: accessToken.Token,
-			LastActive:  time.Now().Unix(),
-		}); err != nil {
-			slog.Warn("CreateSession (web) failed", "err", err, "userID", auth.UserId)
+	newRT, err := uc.Core.JWT.IssueRefreshToken(ctx, sub, tid, storedToken.JKT, sid)
+	if err != nil {
+		slog.Error("IssueRefreshToken failed", "err", err, "userID", auth.UserId)
+		return nil, w_resp.NewAppError(500, errors.New("internal server error"), time.Now())
+	}
+	newExpiresAt := time.Now().Add(time.Duration(uc.Core.JWT.RefreshTokenExpiry) * time.Second)
+	if err := uc.RefreshTokenRepo.Rotate(ctx, storedToken.Token, newRT.Token, auth.UserId, newExpiresAt); err != nil {
+		switch {
+		case errors.Is(err, repository.ErrRefreshTokenRevoked):
+			prefix := storedToken.Token
+			if len(prefix) > 8 {
+				prefix = prefix[:8]
+			}
+			slog.Warn("refresh race/replay detected", "userID", auth.UserId, "rt_prefix", prefix)
+			return nil, w_resp.NewAppError(401, errors.New("refresh token đã bị thu hồi"), time.Now())
+		case errors.Is(err, repository.ErrRefreshTokenNotFound):
+			return nil, w_resp.NewAppError(401, errors.New("refresh token không hợp lệ"), time.Now())
+		default:
+			slog.Error("Rotate failed", "err", err, "userID", auth.UserId)
+			return nil, w_resp.NewAppError(500, errors.New("internal server error"), time.Now())
 		}
 	}
+	if err := uc.Core.Session.UpdateSessionBySessionID(ctx, auth.UserId, sid, accessToken.Token); err != nil {
+		slog.Error("CreateSession failed", "err", err, "userID", auth.UserId)
+		return nil, w_resp.NewAppError(500, errors.New("session create failed, please retry"), time.Now())
+	}
 
-	return &pkg.Token{Token: accessToken.Token}, nil
+	return &pkg.TokenResponse{
+		AccessToken:  *accessToken,
+		RefreshToken: *newRT,
+	}, nil
 }
