@@ -44,6 +44,7 @@ func (m *AuthModule) RegisterPublicRoutes(gen *w_handl.SwaggerGenerator) {
 		HeaderParam("User-Agent", "User-Agent", false).
 		HeaderParam("Accept-Language", "Preferred language (e.g., vi-VN, en-US)", false).
 		HeaderParam("X-Timezone", "Timezone (e.g., Asia/Ho_Chi_Minh)", false).
+		HeaderParam("X-Client-Platform", "e.g., web, mobile", false).
 		RateLimit(limiter.Rate{Period: m.Core.Limiter.Rate.Period, Limit: m.Core.Limiter.Rate.Limit}).
 		Body(dtoAuth.Login{}, "Login credentials").
 		Response(200, w_resp.AppResponse{}, "Login successful").
@@ -58,6 +59,7 @@ func (m *AuthModule) RegisterPublicRoutes(gen *w_handl.SwaggerGenerator) {
 		HeaderParam("User-Agent", "User-Agent", false).
 		HeaderParam("Accept-Language", "Preferred language (e.g., vi-VN, en-US)", false).
 		HeaderParam("X-Timezone", "Timezone (e.g., Asia/Ho_Chi_Minh)", false).
+		HeaderParam("X-Client-Platform", "e.g., web, mobile", false).
 		RateLimit(limiter.Rate{Period: m.Core.Limiter.Rate.Period, Limit: m.Core.Limiter.Rate.Limit}).
 		Body(dtoAuth.Register{}, "User registration data").
 		Response(201, w_resp.AppResponse{}, "Registration successful").
@@ -75,6 +77,7 @@ func (m *AuthModule) RegisterProtectedRoutes(gen *w_handl.SwaggerGenerator) {
 		HeaderParam("User-Agent", "User-Agent", false).
 		HeaderParam("Accept-Language", "Preferred language (e.g., vi-VN, en-US)", false).
 		HeaderParam("X-Timezone", "Timezone (e.g., Asia/Ho_Chi_Minh)", false).
+		HeaderParam("X-Client-Platform", "e.g., web, mobile", false).
 		RateLimit(limiter.Rate{Period: m.Core.Limiter.Rate.Period, Limit: m.Core.Limiter.Rate.Limit}).
 		HeaderParam("Authorization", "DPoP access token for authentication", false).
 		HeaderParam("DPoP", "DPoP proof JWT", false).
