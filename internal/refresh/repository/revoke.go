@@ -2,69 +2,52 @@ package repository
 
 import (
 	"context"
-	"time"
-
+	"errors"
 	modelRefresh "github.com/DVV-15324/witches-auth/internal/refresh/model"
-
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"time"
 )
 
-// Revoke — thu hồi 1 token, clear cache, return cache error nếu fail.
-func (r *RefreshTokenRepository) Revoke(ctx context.Context, token, reason string) error {
-	err := r.core.DB.WithContext(ctx).
-		Model(&modelRefresh.RefreshToken{}).
-		Where("token = ?", token).
-		Updates(map[string]interface{}{
-			"revoked":        true,
-			"revoked_at":     time.Now(),
-			"revoked_reason": reason,
-		}).Error
+func (r *RefreshTokenRepository) RevokeBySessionID(
+	ctx context.Context, userID int64, sessionID string, reason string,
+) error {
+	var row modelRefresh.RefreshToken
+	err := r.core.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("sid = ? AND user_id = ? AND revoked = ?", sessionID, userID, false).
+			First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		return tx.Model(&modelRefresh.RefreshToken{}).
+			Where("id = ?", row.ID).
+			Updates(map[string]interface{}{
+				"revoked":        true,
+				"revoked_at":     time.Now(),
+				"revoked_reason": reason,
+			}).Error
+	})
 	if err != nil {
 		return err
 	}
-	return r.deleteCacheToken(ctx, token)
+	if row.ID != 0 {
+		_ = r.deleteCacheSid(ctx, row.UserID, row.Sid)
+	}
+	return nil
 }
 
-// RevokeAllByUser — revoke tất cả token của user, trả []string để blacklist.
-func (r *RefreshTokenRepository) RevokeAllByUser(
-	ctx context.Context, userID int64, reason string,
-) ([]string, error) {
-	var revoked []modelRefresh.RefreshToken
-
-	err := r.core.DB.WithContext(ctx).
-		Model(&modelRefresh.RefreshToken{}).
-		Clauses(clause.Returning{Columns: []clause.Column{{Name: "token"}}}).
-		Where("user_id = ? AND revoked = ?", userID, false).
-		Updates(map[string]interface{}{
-			"revoked":        true,
-			"revoked_at":     time.Now(),
-			"revoked_reason": reason,
-		}).Error
-	if err != nil {
-		return nil, err
-	}
-	_ = revoked // GORM Returning không scan vào slice qua Updates, xem note bên dưới
-
+func (r *RefreshTokenRepository) RevokeAllByUser(ctx context.Context, userID int64, reason string) ([]string, error) {
 	return r.collectTokensAndClearCache(ctx, userID, "", reason)
 }
 
-// RevokeByUserAndJKT — revoke tất cả token còn sống của (userID, jkt).
-func (r *RefreshTokenRepository) RevokeByUserAndJKT(
-	ctx context.Context, userID int64, jkt, reason string,
-) ([]string, error) {
-	return r.collectTokensAndClearCache(ctx, userID, jkt, reason)
-}
-
-// collectTokensAndClearCache — helper dùng transaction + lock để atomic.
 func (r *RefreshTokenRepository) collectTokensAndClearCache(
 	ctx context.Context, userID int64, jkt, reason string,
 ) ([]string, error) {
-	var tokens []string
-
+	var rows []modelRefresh.RefreshToken
 	err := r.core.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Lock + list token còn sống
-		var rows []modelRefresh.RefreshToken
 		q := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("user_id = ? AND revoked = ?", userID, false)
 		if jkt != "" {
@@ -73,19 +56,13 @@ func (r *RefreshTokenRepository) collectTokensAndClearCache(
 		if err := q.Find(&rows).Error; err != nil {
 			return err
 		}
-
 		if len(rows) == 0 {
 			return nil
 		}
-
-		// 2. Gom token + id
 		ids := make([]int64, 0, len(rows))
 		for _, row := range rows {
 			ids = append(ids, row.ID)
-			tokens = append(tokens, row.Token)
 		}
-
-		// 3. Update theo id
 		return tx.Model(&modelRefresh.RefreshToken{}).
 			Where("id IN ?", ids).
 			Updates(map[string]interface{}{
@@ -97,10 +74,16 @@ func (r *RefreshTokenRepository) collectTokensAndClearCache(
 	if err != nil {
 		return nil, err
 	}
-
-	// 4. Clear cache — best effort, không fail cả hàm
-	for _, t := range tokens {
-		_ = r.deleteCacheToken(ctx, t)
+	tokens := make([]string, 0, len(rows))
+	for i := range rows {
+		tokens = append(tokens, rows[i].Token)
+		r.clearCache(ctx, userID, rows[i].Sid, rows[i].JKT)
 	}
 	return tokens, nil
+}
+
+func (r *RefreshTokenRepository) clearCache(ctx context.Context, userID int64, sid string, jkt string) {
+	if sid != "" {
+		_ = r.deleteCacheSid(ctx, userID, sid)
+	}
 }
