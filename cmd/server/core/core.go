@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/DVV-15324/witches-auth/internal/shared/utils"
 	pkg "github.com/DVV-15324/witches-auth/pkg"
+	w_dpop "github.com/DVV-15324/witches-auth/pkg/dpop"
 	w_redis "github.com/DVV-15324/witches-auth/pkg/redis"
 	wcmd_utils "github.com/DVV-15324/witches/cmd/utils"
 	w_db "github.com/DVV-15324/witches/pkg/core/database/connect/sql"
@@ -20,20 +21,20 @@ import (
 )
 
 type CoreServices struct {
-	Config     *wcmd_utils.Config
-	Logger     *logger.ModelLogger
-	DB         *gorm.DB
-	Redis      *w_redis.RedisClient
-	Limiter    *limiter.Limiter
-	Helper     *w_utils.Helper
-	TxManager  *w_utils.TxManager
-	Middleware gin.HandlerFunc
-	// Add
-	JWT     *pkg.JwtService
-	Session *pkg.SessionService
-	//Blacklist *pkg.BlacklistService
-	Hash    *pkg.Hash
-	HashLen int64
+	Config          *wcmd_utils.Config
+	Logger          *logger.ModelLogger
+	DB              *gorm.DB
+	Redis           *w_redis.RedisClient // session, limiter (DB 0)
+	Limiter         *limiter.Limiter
+	Helper          *w_utils.Helper
+	TxManager       *w_utils.TxManager
+	Middleware      gin.HandlerFunc
+	JWT             *pkg.JwtService
+	Session         *pkg.SessionService
+	Hash            *pkg.Hash
+	HashLen         int64
+	DPoPNonceSecret string
+	ReplayCache     w_dpop.ReplayCache
 }
 
 func NewCoreServices(cfg *wcmd_utils.Config) *CoreServices {
@@ -55,7 +56,7 @@ func NewCoreServices(cfg *wcmd_utils.Config) *CoreServices {
 	}
 	// Redis
 	address := fmt.Sprintf("%s:%d", cfg.RedisHost, cfg.RedisPort)
-	redisClient, err := w_redis.NewRedisClient(address, cfg.RedisPassword)
+	redisClient, err := w_redis.NewRedisClient(address, cfg.RedisPassword, 0)
 	if err != nil {
 		log.Printf("Warning: Redis connection failed: %v", err)
 	}
@@ -66,33 +67,35 @@ func NewCoreServices(cfg *wcmd_utils.Config) *CoreServices {
 	}
 	store, _ := redis_driver.NewStore(redisClient.GetClient())
 	limiterInstance := limiter.New(store, rate)
-	// Services
+	// Env
 	REFRESH_TOKEN_TTL, _ := strconv.ParseInt(cfg.Others["REFRESH_TOKEN_TTL"], 10, 64)
 	ACCESS_TOKEN_TTL, _ := strconv.ParseInt(cfg.Others["ACCESS_TOKEN_TTL"], 10, 64)
 	SESSION_TTL, _ := strconv.ParseInt(cfg.Others["SESSION_TTL"], 10, 64)
 	IDLE_TIMEOUT, _ := strconv.ParseInt(cfg.Others["IDLE_TIMEOUT"], 10, 64)
-	//REVOKED_TTL, _ := strconv.ParseInt(cfg.Others["IDLE_TIMEOUT"], 10, 64)
 	jwt := pkg.NewJwtService(cfg.Others["JWT_SECRET"], ACCESS_TOKEN_TTL, REFRESH_TOKEN_TTL)
 	sessionService := pkg.NewSessionService(redisClient.GetClient(), SESSION_TTL, IDLE_TIMEOUT)
-	//blacklistService := pkg.NewBlacklistService(redisClient.GetClient(), REVOKED_TTL)
-	helper := w_utils.NewHelper(cfg)
-	txManager := w_utils.NewTxManager(db.DB)
+	// Hash len
 	hashLen := int64(16)
 	// Hash Pass
 	hash := new(pkg.Hash)
+	// Services
+	helper := w_utils.NewHelper(cfg)
+	txManager := w_utils.NewTxManager(db.DB)
+	replayCache := w_dpop.NewMemoryReplayCache()
 	return &CoreServices{
-		Config:  cfg,
-		Logger:  logg,
-		DB:      db.DB,
-		Redis:   redisClient,
-		Limiter: limiterInstance,
-		JWT:     jwt,
-		HashLen: hashLen,
-		Session: sessionService,
-		//	Blacklist:  blacklistService,
-		Helper:     helper,
-		TxManager:  txManager,
-		Hash:       hash,
-		Middleware: gin.HandlerFunc(func(ctx *gin.Context) { ctx.Next() }),
+		Config:          cfg,
+		Logger:          logg,
+		DB:              db.DB,
+		Redis:           redisClient,
+		Limiter:         limiterInstance,
+		Helper:          helper,
+		TxManager:       txManager,
+		JWT:             jwt,
+		Session:         sessionService,
+		Hash:            hash,
+		HashLen:         hashLen,
+		DPoPNonceSecret: "vu-dep-trai-nhat-the-gioi",
+		ReplayCache:     replayCache,
+		Middleware:      gin.HandlerFunc(func(ctx *gin.Context) { ctx.Next() }),
 	}
 }
