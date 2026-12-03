@@ -11,5 +11,6 @@ func (r *RefreshTokenRepository) Create(ctx context.Context, token *domainRefres
 	if err := r.core.DB.WithContext(ctx).Create(modelToken).Error; err != nil {
 		return err
 	}
-	return r.cacheToken(ctx, modelToken)
+
+	return r.cacheSid(ctx, modelToken)
 }
