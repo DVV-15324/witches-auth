@@ -8,7 +8,11 @@ import (
 )
 
 type IRefreshUseCase interface {
-	Refresh(ctx context.Context, refreshTokenStr, deviceID string) (*pkg.Token, *w_resp.AppError)
+	RefreshBySessionID(
+		ctx context.Context,
+		userID int64,
+		sessionID string,
+	) (*pkg.TokenResponse, *w_resp.AppError)
 }
 type RefreshHandle struct {
 	RefreshUsecase IRefreshUseCase
