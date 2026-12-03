@@ -7,6 +7,7 @@ type RefreshToken struct {
 	UserID        int64      `gorm:"column:user_id" json:"user_id"`
 	Token         string     `gorm:"column:token" json:"token"`
 	JKT           string     `gorm:"column:jkt" json:"jkt"`
+	Sid           string     `gorm:"column:sid" json:"sid"`
 	IPAddress     string     `gorm:"column:ip_address" json:"ip_address"`
 	UserAgent     string     `gorm:"column:user_agent" json:"user_agent"`
 	ExpiresAt     time.Time  `gorm:"column:expires_at" json:"expires_at"`
