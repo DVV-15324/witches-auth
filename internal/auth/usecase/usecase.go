@@ -17,9 +17,8 @@ type IAuthReponsitory interface {
 
 type IRefreshTokenUsecase interface {
 	Create(ctx context.Context, token *domainRefresh.RefreshToken) *w_resp.AppError
-	GetByToken(ctx context.Context, token string) (*domainRefresh.RefreshToken, *w_resp.AppError)
-	Revoke(ctx context.Context, refreshToken string, reason string, jkt string) *w_resp.AppError
-	RevokeByUserAndJKT(ctx context.Context, userID int64, jkt string, reason string) ([]string, *w_resp.AppError)
+	GetBySessionID(ctx context.Context, userID int64, SessionID string) (*domainRefresh.RefreshToken, *w_resp.AppError)
+	RevokeBySessionID(ctx context.Context, userID int64, sessionID, reason string) *w_resp.AppError
 }
 
 type IUserUseCase interface {
