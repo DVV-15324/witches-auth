@@ -7,6 +7,7 @@ type RefreshToken struct {
 	UserID        int64
 	Token         string
 	JKT           string
+	Sid           string
 	IPAddress     string
 	UserAgent     string
 	ExpiresAt     time.Time
