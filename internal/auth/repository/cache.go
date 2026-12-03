@@ -16,9 +16,7 @@ func (r *AuthRepository) cacheAuth(ctx context.Context, auth *modelAuth.Auth) er
 	if auth == nil {
 		return nil
 	}
-
 	pipe := r.core.Redis.GetClient().Pipeline()
-
 	// Cache by email
 	emailKey := r.cacheKeyAuthByEmail(auth.Email)
 	emailData, _ := json.Marshal(auth)
