@@ -2,4 +2,4 @@ package response
 
 import ()
 
-// auth sẽ không được dto
+// The auth will not be DTO.
