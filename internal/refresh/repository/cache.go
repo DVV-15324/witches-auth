@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func (r *RefreshTokenRepository) cacheToken(ctx context.Context, token *modelRefresh.RefreshToken) error {
+func (r *RefreshTokenRepository) cacheSid(ctx context.Context, token *modelRefresh.RefreshToken) error {
 	if token == nil {
 		return nil
 	}
@@ -18,16 +18,15 @@ func (r *RefreshTokenRepository) cacheToken(ctx context.Context, token *modelRef
 	if err != nil {
 		return err
 	}
-	key := r.cacheKeyToken(token.Token)
+	key := r.cacheKeySid(token.UserID, token.Sid)
 	if err := r.core.Redis.GetClient().Set(ctx, key, data, 5*time.Minute).Err(); err != nil {
 		return err
 	}
-
 	return nil
 }
 
-func (r *RefreshTokenRepository) getCachedToken(ctx context.Context, token string) (*modelRefresh.RefreshToken, error) {
-	key := r.cacheKeyToken(token)
+func (r *RefreshTokenRepository) getCachedSid(ctx context.Context, userID int64, sid string) (*modelRefresh.RefreshToken, error) {
+	key := r.cacheKeySid(userID, sid)
 	data, err := r.core.Redis.GetClient().Get(ctx, key).Result()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
@@ -35,7 +34,6 @@ func (r *RefreshTokenRepository) getCachedToken(ctx context.Context, token strin
 		}
 		return nil, err
 	}
-
 	var rt modelRefresh.RefreshToken
 	if err := json.Unmarshal([]byte(data), &rt); err != nil {
 		return nil, err
@@ -43,43 +41,7 @@ func (r *RefreshTokenRepository) getCachedToken(ctx context.Context, token strin
 	return &rt, nil
 }
 
-func (r *RefreshTokenRepository) deleteCacheToken(ctx context.Context, token string) error {
-	key := r.cacheKeyToken(token)
-	return r.core.Redis.GetClient().Del(ctx, key).Err()
-}
-
-func (r *RefreshTokenRepository) cacheJKT(ctx context.Context, token *modelRefresh.RefreshToken) error {
-	if token == nil {
-		return nil
-	}
-	data, err := json.Marshal(token)
-	if err != nil {
-		return err
-	}
-	key := r.cacheKeyJKT(token.JKT)
-	return r.core.Redis.GetClient().Set(ctx, key, data, 5*time.Minute).Err()
-}
-
-// getCachedJTK lấy refresh token theo JTK
-func (r *RefreshTokenRepository) getCachedJKT(ctx context.Context, JKT string) (*modelRefresh.RefreshToken, error) {
-	key := r.cacheKeyJKT(JKT)
-	data, err := r.core.Redis.GetClient().Get(ctx, key).Result()
-	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	var rt modelRefresh.RefreshToken
-	if err := json.Unmarshal([]byte(data), &rt); err != nil {
-		return nil, err
-	}
-	return &rt, nil
-}
-
-// deleteCacheJTK xóa cache theo JTK
-func (r *RefreshTokenRepository) deleteCacheJTK(ctx context.Context, JKT string) error {
-	key := r.cacheKeyJKT(JKT)
+func (r *RefreshTokenRepository) deleteCacheSid(ctx context.Context, userID int64, sid string) error {
+	key := r.cacheKeySid(userID, sid)
 	return r.core.Redis.GetClient().Del(ctx, key).Err()
 }
