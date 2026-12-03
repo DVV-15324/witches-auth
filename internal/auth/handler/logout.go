@@ -2,37 +2,31 @@ package handler
 
 import (
 	"errors"
-	"strings"
-	"time"
-
-	w_easyjson "github.com/DVV-15324/witches/pkg/core/easyjson"
+	"github.com/DVV-15324/witches-auth/internal/auth/middleware"
+	utils "github.com/DVV-15324/witches-auth/internal/shared/utils"
 	w_resp "github.com/DVV-15324/witches/pkg/core/response"
+	w_utils "github.com/DVV-15324/witches/pkg/core/utils"
 	"github.com/gin-gonic/gin"
+	"time"
 )
-
-type LogoutRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
-}
 
 func (h *AuthHandle) HandleLogout() func(c *gin.Context) {
 	return func(c *gin.Context) {
-		var req LogoutRequest
-		if err := w_easyjson.BindJSON(c, &req); err != nil {
-			w_resp.WriteErrorWithLog(c, h.Core.Logger, h.Core.Config, w_resp.NewAppError(400, errors.New("invalid request body"), time.Now()))
+		ctx := c.Request.Context()
+		reqCtx := w_utils.GetRequestContext(ctx, h.Core.Config)
+		userID := utils.DecodeFromBase58(reqCtx.Sub).LocalID
+		if userID == 0 {
+			w_resp.WriteErrorWithLog(c, h.Core.Logger, h.Core.Config,
+				w_resp.NewAppError(401, errors.New("invalid user"), time.Now()))
 			return
 		}
-		authHeader := c.GetHeader("Authorization")
-		var accessToken string
-		if len(authHeader) > 7 && strings.ToLower(authHeader[:7]) == "bearer " {
-			accessToken = authHeader[7:]
-		}
-
-		if accessToken == "" {
-			w_resp.WriteErrorWithLog(c, h.Core.Logger, h.Core.Config, w_resp.NewAppError(401, errors.New("access token is required"), time.Now()))
+		extra, ok := w_utils.GetExtra[middleware.ExtraRQCxt](ctx, h.Core.Config)
+		if !ok {
+			w_resp.WriteErrorWithLog(c, h.Core.Logger, h.Core.Config,
+				w_resp.NewAppError(401, errors.New("missing session context"), time.Now()))
 			return
 		}
-		//_, _, _, _ := h.Core.Helper.GetInfo(c)
-		if err := h.UsecaseAuth.Logout(c.Request.Context(), accessToken, req.RefreshToken); err != nil {
+		if err := h.UsecaseAuth.LogoutBySessionID(ctx, userID, extra.Sid); err != nil {
 			w_resp.WriteErrorWithLog(c, h.Core.Logger, h.Core.Config, err)
 			return
 		}
