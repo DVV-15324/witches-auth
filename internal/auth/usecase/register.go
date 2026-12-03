@@ -56,7 +56,7 @@ func (a *AuthUseCase) Register(ctx context.Context, auth *domainAuth.Auth, name 
 			return w_resp.NewAppError(409, err, time.Now())
 		}
 		return w_resp.NewAppError(500, err, time.Now())
-	}
 
+	}
 	return nil
 }
